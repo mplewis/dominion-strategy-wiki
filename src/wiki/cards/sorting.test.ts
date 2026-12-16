@@ -10,7 +10,7 @@ function card(name: string, kind: CardKind = CardKind.Card, set: string = "", co
 }
 
 const CARD_LIBRARY = [
-	// Base Set
+	// Base set
 	card("Village", CardKind.Card, "01", "cost$03"),
 	card("Smithy", CardKind.Card, "01", "cost$04"),
 	card("Witch", CardKind.Card, "01", "cost$05"),

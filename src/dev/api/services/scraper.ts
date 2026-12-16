@@ -33,7 +33,7 @@ export enum ExtractGoal {
  *   - fullContent: If true, extract the full page content. If unset, extract only the "Cards gallery" section.
  */
 export const CARD_SETS: Record<string, { page: string; extract: ExtractGoal }> = {
-	"Base Set": { page: "Dominion_(Base_Set)", extract: ExtractGoal.cardsGallery },
+	"Base set": { page: "Dominion_(base_set)", extract: ExtractGoal.cardsGallery },
 	Intrigue: { page: "Intrigue", extract: ExtractGoal.cardsGallery },
 	Seaside: { page: "Seaside", extract: ExtractGoal.cardsGallery },
 	Alchemy: { page: "Alchemy", extract: ExtractGoal.cardsGallery },
