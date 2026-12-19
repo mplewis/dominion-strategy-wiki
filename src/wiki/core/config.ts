@@ -16,7 +16,7 @@ export const SIZE_MAPPINGS = [
 
 /** Map of expansion links with their display names */
 export const EXPANSION_LINKS = [
-	["Dominion (Base Set)", "Dominion"],
+	["Dominion (base set)", "Dominion"],
 	["Intrigue", "Intrigue"],
 	["Seaside", "Seaside"],
 	["Alchemy", "Alchemy"],
@@ -32,5 +32,6 @@ export const EXPANSION_LINKS = [
 	["Allies", "Allies"],
 	["Plunder (expansion)", "Plunder"],
 	["Rising Sun", "Rising Sun"],
+	["Arcana", "Arcana"],
 	["Promo", "Promos"],
 ] as const;
