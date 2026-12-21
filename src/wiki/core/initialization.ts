@@ -1,4 +1,3 @@
-// Card modules
 import { initCardPopups } from "../cards/popups";
 import { initSorting } from "../cards/sorting";
 import { addExpansionSidebarLinks } from "../navigation/expansions";

@@ -2,7 +2,9 @@ import { applyBlackBorder } from "../cards/borders";
 import { applyNavboxImages } from "../cards/images";
 import { applyCardSortByCost } from "../cards/sorting";
 import { applySidebarExpansions } from "../navigation/expansions";
+import optionCheckboxTemplate from "../templates/option-checkbox.html";
 import { CARD_BORDER_PX, COOKIE_EXPIRATION_YEARS } from "./config";
+import { renderTemplate } from "./template-render";
 
 /** Registry entry for a site option */
 interface SiteOption {
@@ -90,17 +92,18 @@ async function initSiteOption(option: SiteOption) {
 		return;
 	}
 	const currentValue = await option.getValue();
-
-	// Render checkbox
 	const htmlId = htmlIdFromKey(option.key);
 	const checked = currentValue ? "checked" : "";
 	const pNavigationUl = document.querySelector("#p-navigation ul");
 	const optionLi = document.createElement("li");
-	optionLi.innerHTML = `<label for="${htmlId}" style="cursor:pointer; user-select:none">${option.displayText}&nbsp;</label><input style="height:8px" type="checkbox" id="${htmlId}" ${checked}>`;
+	optionLi.innerHTML = renderTemplate(optionCheckboxTemplate, {
+		HTML_ID: htmlId,
+		DISPLAY_TEXT: option.displayText,
+		CHECKED: checked,
+	});
 	pNavigationUl?.insertBefore(optionLi, null);
 
-	// Attach event handler
-	const optionInput = document.querySelector(`#${htmlIdFromKey(option.key)}`) as HTMLInputElement;
+	const optionInput = document.querySelector(`#${htmlId}`) as HTMLInputElement;
 	optionInput?.addEventListener("change", async () => {
 		await option.setValue(optionInput.checked);
 	});

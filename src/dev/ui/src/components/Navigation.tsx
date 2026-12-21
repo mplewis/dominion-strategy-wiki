@@ -78,19 +78,42 @@ const Button = styled.button<{ disabled?: boolean }>`
 	}
 `;
 
+/** Styled masked input for the wiki client header value */
+const HeaderInput = styled.input`
+	padding: 0.625rem 0.75rem;
+	background-color: white;
+	border: 1px solid #e5e7eb;
+	border-radius: 0.5rem;
+	font-size: 0.875rem;
+	width: 13rem;
+	box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+`;
+
 /** Props for the Navigation component */
 interface NavigationProps {
+	/** Currently selected card set display name, or empty before selection */
 	selectedSet: string;
+	/** Available card set display names */
 	cardSets: string[];
+	/** Whether a page load is currently in flight */
 	loading: boolean;
+	/** Whether the dev server WebSocket connection is open */
 	wsConnected: boolean;
+	/** WebSocket connection failure message, or null when healthy */
 	connectionError: string | null;
+	/** Most recent WebSocket message, or null */
 	wsMessage?: { type: string; payload?: unknown } | null;
+	/** Dominion-Wiki-Client header value, or empty when unset */
+	clientHeader: string;
+	/** Callback invoked when the wiki client header value changes */
+	onClientHeaderChange: (value: string) => void;
+	/** Callback invoked when the selected card set changes */
 	onSetChange: (setId: string) => void;
+	/** Callback invoked to reload the current page data */
 	onRefresh: () => void;
 }
 
-/** Navigation bar with card set selector and refresh functionality */
+/** Navigation bar with card set selector, Anubis bypass header, and refresh */
 export const Navigation: React.FC<NavigationProps> = ({
 	selectedSet,
 	cardSets,
@@ -98,6 +121,8 @@ export const Navigation: React.FC<NavigationProps> = ({
 	wsConnected,
 	connectionError,
 	wsMessage,
+	clientHeader,
+	onClientHeaderChange,
 	onSetChange,
 	onRefresh,
 }) => {
@@ -107,6 +132,14 @@ export const Navigation: React.FC<NavigationProps> = ({
 				<Title>Card Sandbox</Title>
 				<Controls>
 					<StatusIndicator isConnected={wsConnected} connectionError={connectionError} message={wsMessage} />
+					<HeaderInput
+						type="password"
+						autoComplete="off"
+						title="Dominion-Wiki-Client header value, sent with wiki requests to bypass Anubis"
+						placeholder="DWC header"
+						value={clientHeader}
+						onChange={(e) => onClientHeaderChange(e.target.value)}
+					/>
 					<Select value={selectedSet} onChange={(e) => onSetChange(e.target.value)} disabled={loading}>
 						<option value="">Select card set...</option>
 						{cardSets.map((set) => (

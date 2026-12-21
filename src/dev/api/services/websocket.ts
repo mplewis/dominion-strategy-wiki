@@ -1,10 +1,13 @@
 import type { IncomingMessage, Server } from "node:http";
 import type { WebSocketServer, WebSocket as WSWebSocket } from "ws";
 import { WebSocketServer as WSServer } from "ws";
-import { log } from "../../logging.js";
+import { log } from "../../../logging.js";
 
+/** Message exchanged with dev UI clients over the WebSocket connection */
 export interface WebSocketMessage {
+	/** Message type discriminator, e.g. "connected" or "buildComplete" */
 	type: string;
+	/** Message-specific data payload */
 	payload?: unknown;
 }
 
@@ -65,7 +68,6 @@ export class WebSocketService {
 					this.connections.delete(ws);
 				}
 			} else {
-				// Clean up closed connections
 				this.connections.delete(ws);
 			}
 		}
@@ -97,7 +99,6 @@ export class WebSocketService {
 	 * Gets the number of active connections
 	 */
 	public getConnectionCount(): number {
-		// Clean up stale connections first
 		for (const ws of this.connections) {
 			if (ws.readyState !== ws.OPEN) {
 				this.connections.delete(ws);
@@ -122,4 +123,5 @@ export class WebSocketService {
 	}
 }
 
+/** Singleton WebSocket service used by the dev server's routes and rebuild flow */
 export const webSocketService = new WebSocketService();

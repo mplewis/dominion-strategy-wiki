@@ -1,148 +1,44 @@
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
+import { globalWebSocketManager, type WebSocketMessage } from "../web-socket-manager";
 
-interface WebSocketMessage {
-	type: string;
-	payload?: unknown;
-}
+export type { WebSocketMessage } from "../web-socket-manager";
 
+/** Options accepted by the useWebSocket hook */
 interface UseWebSocketOptions {
+	/** WebSocket URL to connect to */
 	url: string;
+	/** Callback invoked for every message received from the server */
 	onMessage?: (message: WebSocketMessage) => void;
+	/** Delay between reconnection attempts in milliseconds */
 	reconnectInterval?: number;
+	/** Reconnection attempts allowed before giving up */
 	maxReconnectAttempts?: number;
 }
 
+/** Return shape of the useWebSocket hook */
 interface UseWebSocketReturn {
+	/** Whether the WebSocket connection is currently open */
 	isConnected: boolean;
+	/** Most recent connection failure message, or null when healthy */
 	connectionError: string | null;
+	/** Sends a message over the connection */
 	send: (message: WebSocketMessage) => void;
+	/** Closes the connection permanently and disables reconnection */
 	close: () => void;
 }
 
-// Global singleton to prevent multiple connections in StrictMode
-const globalWebSocketManager = {
-	instance: null as WebSocket | null,
-	url: null as string | null,
-	listeners: new Set<(message: WebSocketMessage) => void>(),
-	isConnected: false,
-	connectionError: null as string | null,
-	reconnectAttempt: 0,
-	maxReconnectAttempts: 5,
-	reconnectInterval: 3000,
-	reconnectTimeout: null as NodeJS.Timeout | null,
-	shouldReconnect: true,
-
-	connect(url: string) {
-		if (
-			this.instance &&
-			this.url === url &&
-			(this.instance.readyState === WebSocket.CONNECTING || this.instance.readyState === WebSocket.OPEN)
-		) {
-			return;
-		}
-
-		this.cleanup();
-		this.url = url;
-
-		try {
-			const ws = new WebSocket(url);
-			this.instance = ws;
-
-			ws.onopen = () => {
-				console.log("WebSocket connected");
-				this.isConnected = true;
-				this.connectionError = null;
-				this.reconnectAttempt = 0;
-			};
-
-			ws.onmessage = (event) => {
-				try {
-					const message: WebSocketMessage = JSON.parse(event.data);
-					this.listeners.forEach((listener) => listener(message));
-				} catch (error) {
-					console.error("Failed to parse WebSocket message:", error);
-				}
-			};
-
-			ws.onclose = (event) => {
-				console.log("WebSocket disconnected", event.code, event.reason);
-				this.isConnected = false;
-				this.instance = null;
-
-				if (this.shouldReconnect && this.reconnectAttempt < this.maxReconnectAttempts) {
-					this.reconnectAttempt++;
-					console.log(`Attempting WebSocket reconnection ${this.reconnectAttempt}/${this.maxReconnectAttempts}...`);
-
-					this.reconnectTimeout = setTimeout(() => {
-						this.connect(url);
-					}, this.reconnectInterval);
-				} else if (this.reconnectAttempt >= this.maxReconnectAttempts) {
-					this.connectionError = "Failed to establish WebSocket connection after multiple attempts";
-				}
-			};
-
-			ws.onerror = (error) => {
-				console.error("WebSocket error:", error);
-				this.connectionError = "WebSocket connection error";
-			};
-		} catch (error) {
-			console.error("Failed to create WebSocket:", error);
-			this.connectionError = "Failed to create WebSocket connection";
-		}
-	},
-
-	cleanup() {
-		if (this.reconnectTimeout) {
-			clearTimeout(this.reconnectTimeout);
-			this.reconnectTimeout = null;
-		}
-		if (this.instance) {
-			this.instance.close();
-			this.instance = null;
-		}
-	},
-
-	addListener(callback: (message: WebSocketMessage) => void) {
-		this.listeners.add(callback);
-	},
-
-	removeListener(callback: (message: WebSocketMessage) => void) {
-		this.listeners.delete(callback);
-	},
-
-	send(message: WebSocketMessage) {
-		if (this.instance && this.instance.readyState === WebSocket.OPEN) {
-			this.instance.send(JSON.stringify(message));
-		} else {
-			console.warn("WebSocket is not connected, cannot send message");
-		}
-	},
-
-	close() {
-		this.shouldReconnect = false;
-		this.cleanup();
-		this.isConnected = false;
-	},
-};
-
 /**
- * Custom hook for managing WebSocket connections with automatic reconnection.
- * Provides connection state management, message handling, and cleanup.
+ * Subscribes the hook to the shared manager: connects, relays messages to
+ * the consumer, and polls the manager's state into React state on an interval.
  */
-export const useWebSocket = ({
-	url,
-	onMessage,
-	reconnectInterval = 3000,
-	maxReconnectAttempts = 5,
-}: UseWebSocketOptions): UseWebSocketReturn => {
+function useSharedConnection(
+	url: string,
+	reconnectInterval: number,
+	maxReconnectAttempts: number,
+	onMessageRef: RefObject<((message: WebSocketMessage) => void) | undefined>,
+): [boolean, string | null] {
 	const [isConnected, setIsConnected] = useState(globalWebSocketManager.isConnected);
 	const [connectionError, setConnectionError] = useState<string | null>(globalWebSocketManager.connectionError);
-	const onMessageRef = useRef(onMessage);
-
-	// Update the callback ref when onMessage changes
-	useEffect(() => {
-		onMessageRef.current = onMessage;
-	}, [onMessage]);
 
 	useEffect(() => {
 		globalWebSocketManager.reconnectInterval = reconnectInterval;
@@ -160,14 +56,39 @@ export const useWebSocket = ({
 			setConnectionError(globalWebSocketManager.connectionError);
 		};
 		syncState();
-		// Poll for state changes (simple approach for now)
 		const stateSync = setInterval(syncState, 100);
 
 		return () => {
 			globalWebSocketManager.removeListener(messageListener);
 			clearInterval(stateSync);
 		};
-	}, [url, maxReconnectAttempts, reconnectInterval]);
+	}, [url, maxReconnectAttempts, reconnectInterval, onMessageRef]);
+
+	return [isConnected, connectionError];
+}
+
+/**
+ * Custom hook for managing WebSocket connections with automatic reconnection.
+ * Provides connection state management, message handling, and cleanup.
+ */
+export const useWebSocket = ({
+	url,
+	onMessage,
+	reconnectInterval = 3000,
+	maxReconnectAttempts = 5,
+}: UseWebSocketOptions): UseWebSocketReturn => {
+	const onMessageRef = useRef(onMessage);
+
+	useEffect(() => {
+		onMessageRef.current = onMessage;
+	}, [onMessage]);
+
+	const [isConnected, connectionError] = useSharedConnection(
+		url,
+		reconnectInterval,
+		maxReconnectAttempts,
+		onMessageRef,
+	);
 
 	const send = (message: WebSocketMessage) => {
 		globalWebSocketManager.send(message);

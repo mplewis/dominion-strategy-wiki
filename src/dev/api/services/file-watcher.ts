@@ -1,14 +1,22 @@
 import { EventEmitter } from "node:events";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { log } from "../../logging.js";
+import { log } from "../../../logging.js";
 
+/** Describes a single watched-file change event */
 export interface FileChangeEvent {
+	/** Absolute path of the changed file */
 	filePath: string;
+	/** Raw watcher event type */
 	eventType: "change" | "rename";
+	/** When the event was observed */
 	timestamp: Date;
 }
 
+/**
+ * Watches a directory tree for TypeScript file changes, debouncing
+ * per-file bursts of events before emitting "fileChanged".
+ */
 export class FileWatcher extends EventEmitter {
 	private watchedDirectory: string;
 	private watchers: Map<string, fs.FSWatcher> = new Map();
@@ -16,12 +24,14 @@ export class FileWatcher extends EventEmitter {
 	private debounceDelay: number;
 	private isWatching = false;
 
+	/** Creates a watcher for a directory tree with per-file event debouncing */
 	constructor(directory: string, debounceDelay = 200) {
 		super();
 		this.watchedDirectory = path.resolve(directory);
 		this.debounceDelay = debounceDelay;
 	}
 
+	/** Starts watching the directory tree; no-op when already watching */
 	public start(): void {
 		if (this.isWatching) {
 			log.warn("FileWatcher is already watching");
@@ -33,6 +43,7 @@ export class FileWatcher extends EventEmitter {
 		this.watchDirectoryRecursive(this.watchedDirectory);
 	}
 
+	/** Stops watching and cancels pending debounce timers; no-op when not watching */
 	public stop(): void {
 		if (!this.isWatching) {
 			return;
@@ -52,6 +63,7 @@ export class FileWatcher extends EventEmitter {
 		this.watchers.clear();
 	}
 
+	/** Recursively installs a directory watcher on the tree rooted at the given directory */
 	private watchDirectoryRecursive(directory: string): void {
 		try {
 			const stats = fs.statSync(directory);
@@ -80,6 +92,7 @@ export class FileWatcher extends EventEmitter {
 		}
 	}
 
+	/** Debounces a watched TypeScript file event, emitting "fileChanged" once the burst settles */
 	private handleFileEvent(filePath: string, eventType: "change" | "rename"): void {
 		if (!filePath.endsWith(".ts")) {
 			return;
@@ -113,6 +126,7 @@ export class FileWatcher extends EventEmitter {
 	}
 }
 
+/** Creates a FileWatcher for a directory tree */
 export function createFileWatcher(directory: string, debounceDelay?: number): FileWatcher {
 	return new FileWatcher(directory, debounceDelay);
 }

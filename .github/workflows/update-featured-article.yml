@@ -35,3 +35,4 @@ jobs:
         env:
           MEDIAWIKI_USERNAME: ${{ vars.MEDIAWIKI_USERNAME }}
           MEDIAWIKI_PASSWORD: ${{ secrets.MEDIAWIKI_PASSWORD }}
+          DOMINION_WIKI_CLIENT: ${{ secrets.DOMINION_WIKI_CLIENT }}

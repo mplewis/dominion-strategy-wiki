@@ -1,247 +1,127 @@
 import { getCardSortByCost } from "../core/options";
-import { type CardCost, compareCardCosts, parseCostString } from "./cost-parser";
+import { parseGalleryCards } from "./gallery-cards";
+import { applyCardOrder, updateCostButtons, updateSetButton } from "./gallery-dom";
+import { sortCards } from "./sort-cards";
+import { type Sortable, SortBy } from "./sorting-types";
 
-/** Sort method for card galleries */
-export enum SortBy {
-	Name = 0,
-	Cost = 1,
-}
-
-/** Type of card for sorting purposes */
-export enum CardKind {
-	Landscape = "L",
-	Card = "C",
-}
-
-/** Represents a card with its kind, name, set, DOM element, and cost information */
-export type Card = {
-	kind: CardKind;
-	name: string;
-	set: string;
-	element: Element;
-	cost: CardCost;
-};
-
-/** Contains all sorting controls and state for a card gallery */
-type Sortable = {
-	sortbyname: HTMLElement;
-	sortbycost: HTMLElement;
-	sortbyset: HTMLElement;
-	startsort: HTMLElement;
-	sortby: SortBy;
-	groupsets: boolean;
-};
+export { sortCards } from "./sort-cards";
+export type { Card } from "./sorting-types";
+export { CardKind, SortBy, ZERO_COST_CARD } from "./sorting-types";
 
 /** Registry of all sortable card galleries on the page, keyed by sort ID */
 const galleries: { [key: string]: Sortable } = {};
 
-/** Dummy card to stand in for cards which are missing data */
-export const ZERO_COST_CARD: CardCost = { coinCost: 0, debtCost: 0, hasPotion: false, modifier: null };
-
 /**
- * Sorts an array of cards based on the specified sort method and grouping preference.
- * @param {Card[]} cards - Array of cards to sort
- * @param {SortBy} sortBy - Sort method (Name or Cost)
- * @param {boolean} groupSets - Whether to group cards by set
- * @returns {Card[]} New sorted array of cards
+ * Finds the last CSS class on an element that starts with the given prefix.
+ * @param {DOMTokenList} classList - The element's class list to search
+ * @param {string} prefix - Case-insensitive prefix to match
+ * @returns {string} The matching class, or empty string when none match
  */
-export function sortCards(cards: Card[], sortBy: SortBy, groupSets: boolean): Card[] {
-	const sortedCards = [...cards];
-	sortedCards.sort((a, b) => {
-		if (a.kind !== b.kind) {
-			return a.kind === CardKind.Landscape ? 1 : -1;
+function lastClassWithPrefix(classList: DOMTokenList, prefix: string): string {
+	let found = "";
+	const pattern = new RegExp(`^${prefix}`, "i");
+	for (let i = 0; i < classList.length; i++) {
+		if (pattern.test(classList[i])) {
+			found = classList[i];
 		}
-
-		if (groupSets) {
-			const setComparison = a.set.localeCompare(b.set);
-			if (setComparison !== 0) return setComparison;
-		}
-
-		if (sortBy === SortBy.Cost) {
-			const costComparison = compareCardCosts(a.cost || ZERO_COST_CARD, b.cost || ZERO_COST_CARD);
-			if (costComparison !== 0) return costComparison;
-		}
-
-		return a.name.localeCompare(b.name);
-	});
-	return sortedCards;
+	}
+	return found;
 }
 
 /**
- * Sorts card elements within a container by card attributes.
- * Extracts card names and cost information from CSS classes, sorts accordingly,
- * and updates the DOM. Also manages visibility of sort toggle buttons.
+ * Applies a sort toggle button selection to a gallery's sorting state.
+ * @param {Sortable} gallery - The gallery to update
+ * @param {string} sortby - CSS class of the clicked sort button
+ * @returns {boolean} Whether the gallery state changed and needs re-sorting
+ */
+function applySortSelection(gallery: Sortable, sortby: string): boolean {
+	if (sortby === "sortbyname") {
+		if (gallery.sortby !== SortBy.Name) {
+			gallery.sortby = SortBy.Name;
+			return true;
+		}
+		return false;
+	}
+	if (sortby === "sortbycost") {
+		if (gallery.sortby !== SortBy.Cost) {
+			gallery.sortby = SortBy.Cost;
+			return true;
+		}
+		return false;
+	}
+	if (sortby === "sortbyset") {
+		gallery.groupsets = !gallery.groupsets;
+		return true;
+	}
+	return false;
+}
+
+/**
+ * Sorts card elements within a gallery container by card attributes, then updates
+ * the DOM order and sort toggle button visibility.
  * @param {string} sortid - CSS class identifier for this sortable group
  * @returns {void}
  */
 export function sortGalleries(sortid: string): void {
-	const cards: Card[] = [];
-
-	// Track if all cards have identical cost CSS classes to determine
-	// visibility of "sort by cost" and "sort by name" buttons
-	let allCardsHaveSameCost = true;
-	// Track if all cards are from the same set to determine
-	// visibility of "sort by set" button
-	let allCardsHaveSameSet = true;
-
-	// Store first card's cost class to compare against all others
-	let firstCost: string | undefined;
-	// Store first card's set class to compare against all others
-	let firstSet: string | undefined;
-
-	// Parse all cards with costs
-	const elems = (galleries[sortid].startsort as Element).querySelectorAll(".cardcost");
-	for (let i = 0; i < elems.length; i++) {
-		const sortstr = elems[i].querySelector("a")?.title || "";
-		const classList = Array.from(elems[i].classList);
-		const cardKind = classList.includes("landscape") ? CardKind.Landscape : CardKind.Card;
-		const cost = parseCostString(...classList) || ZERO_COST_CARD;
-		let cardSet = "";
-
-		for (let j = 0; j < classList.length; j++) {
-			const cl = classList[j];
-
-			if (parseCostString(cl) !== null) {
-				if (i === 0) {
-					firstCost = cl;
-				} else if (cl !== firstCost) {
-					allCardsHaveSameCost = false;
-				}
-			}
-
-			const reSet = /^set(\d\d)$/i;
-			const foundSet = cl.match(reSet);
-			if (foundSet) {
-				cardSet = foundSet[1];
-				if (i === 0) {
-					firstSet = cl;
-				} else if (cl !== firstSet) {
-					allCardsHaveSameSet = false;
-				}
-			}
-		}
-		cards.push({ kind: cardKind, name: sortstr, set: cardSet, element: elems[i], cost });
-	}
-
-	const sortedCards = sortCards(cards, galleries[sortid].sortby, galleries[sortid].groupsets);
-
-	for (let i = 0; i < sortedCards.length; i++) {
-		(galleries[sortid].startsort as Element).insertBefore(sortedCards[i].element as Node, null);
-	}
-	if (allCardsHaveSameCost) {
-		(galleries[sortid].sortbyname as HTMLElement).style.display = "none";
-		(galleries[sortid].sortbycost as HTMLElement).style.display = "none";
-	} else {
-		if (galleries[sortid].sortby === SortBy.Name) {
-			(galleries[sortid].sortbyname as HTMLElement).classList.add("switchsort-active");
-			(galleries[sortid].sortbyname as HTMLElement).style.cursor = "default";
-			(galleries[sortid].sortbycost as HTMLElement).classList.remove("switchsort-active");
-			(galleries[sortid].sortbycost as HTMLElement).style.cursor = "pointer";
-		} else {
-			(galleries[sortid].sortbyname as HTMLElement).classList.remove("switchsort-active");
-			(galleries[sortid].sortbyname as HTMLElement).style.cursor = "pointer";
-			(galleries[sortid].sortbycost as HTMLElement).classList.add("switchsort-active");
-			(galleries[sortid].sortbycost as HTMLElement).style.cursor = "default";
-		}
-	}
-	if (allCardsHaveSameSet) {
-		galleries[sortid].sortbyset.style.display = "none";
-	} else {
-		if (galleries[sortid].groupsets) {
-			(galleries[sortid].sortbyset as HTMLElement).classList.add("switchsort-active");
-		} else {
-			(galleries[sortid].sortbyset as HTMLElement).classList.remove("switchsort-active");
-		}
-	}
+	const gallery = galleries[sortid];
+	const scan = parseGalleryCards(gallery.startsort);
+	const sortedCards = sortCards(scan.cards, gallery.sortby, gallery.groupsets);
+	applyCardOrder(gallery.startsort, sortedCards);
+	updateCostButtons(gallery, scan.allCardsHaveSameCost);
+	updateSetButton(gallery, scan.allCardsHaveSameSet);
 }
 
 /**
  * Event handler for sort toggle buttons. Extracts sorting parameters from
- * the clicked element's CSS classes and triggers sorting for all matching containers.
+ * the clicked element's CSS classes and triggers sorting for the matching gallery.
  * @param {Event} e - Click event from a sort toggle button
  * @returns {void}
  */
 export function startSort(e: Event): void {
-	/** CSS class indicating which sort button was clicked (e.g., "sortbyname", "sortbycost", "sortbyset") */
-	let sortby = "";
-	/** CSS class indicating which gallery container this applies to (e.g., "sortid1", "sortid2") */
-	let sortid = "";
-	for (let i = 0; i < (e.target as Element).classList.length; i++) {
-		const re = /^sortby/i;
-		const found = (e.target as Element).classList[i].match(re);
-		if (found) {
-			sortby = (e.target as Element).classList[i];
-		}
-		const re2 = /^sortid/i;
-		const found2 = (e.target as Element).classList[i].match(re2);
-		if (found2) {
-			sortid = (e.target as Element).classList[i];
-		}
-	}
-	let changed = false;
-	if (sortby === "sortbyname") {
-		if (galleries[sortid].sortby !== SortBy.Name) {
-			galleries[sortid].sortby = SortBy.Name;
-			changed = true;
-		}
-	}
-	if (sortby === "sortbycost") {
-		if (galleries[sortid].sortby !== SortBy.Cost) {
-			galleries[sortid].sortby = SortBy.Cost;
-			changed = true;
-		}
-	}
-	if (sortby === "sortbyset") {
-		galleries[sortid].groupsets = !galleries[sortid].groupsets;
-		changed = true;
-	}
+	const classList = (e.target as Element).classList;
+	const sortby = lastClassWithPrefix(classList, "sortby");
+	const sortid = lastClassWithPrefix(classList, "sortid");
+	const changed = applySortSelection(galleries[sortid], sortby);
 	if (changed) {
 		sortGalleries(sortid);
 	}
 }
 
 /**
+ * Registers one gallery container together with its sort buttons, attaching the
+ * click handlers. Containers whose sort ID is already registered are skipped.
+ * @param {Element} startsortElem - The gallery container element
+ * @returns {Promise<void>} Resolves when the gallery is registered
+ */
+async function registerGallery(startsortElem: Element): Promise<void> {
+	const sortid = lastClassWithPrefix(startsortElem.classList, "sortid");
+	if (galleries[sortid] != null) {
+		return;
+	}
+	const sortByCost = await getCardSortByCost();
+	const sortby = sortByCost ? SortBy.Cost : SortBy.Name;
+	const sortbyname = document.querySelector(`.sortbyname.${sortid}`) as HTMLElement;
+	const sortbycost = document.querySelector(`.sortbycost.${sortid}`) as HTMLElement;
+	const sortbyset = document.querySelector(`.sortbyset.${sortid}`) as HTMLElement;
+	const startsort = document.querySelector(`.startsort.${sortid}`) as HTMLElement;
+	galleries[sortid] = { sortbyname, sortbycost, sortbyset, startsort, sortby, groupsets: false };
+	sortbyname.addEventListener("click", startSort);
+	sortbycost.addEventListener("click", startSort);
+	sortbyset.addEventListener("click", startSort);
+	sortbyset.style.cursor = "pointer";
+}
+
+/**
  * Initializes the card sorting system by finding all controls and containers
  * related to each image gallery and saving the necessary information in the
- * sortables object.  It also attaches the click handlers and triggers an
+ * galleries registry. It also attaches the click handlers and triggers an
  * initial sorting based on the current cookie value.
- * @returns {void}
+ * @returns {Promise<void>} Resolves when all galleries are initialized and sorted
  */
 export async function initSorting(): Promise<void> {
 	const elems = document.querySelectorAll(".startsort");
 	for (let i = 0; i < elems.length; i++) {
-		let sortid = "";
-		for (let j = 0; j < elems[i].classList.length; j++) {
-			const re = /^sortid/i;
-			const found = elems[i].classList[j].match(re);
-			if (found) {
-				sortid = elems[i].classList[j];
-			}
-		}
-
-		if (galleries[sortid] != null) {
-			/* If we got here, there are multiple galleries with the same sorting id. */
-			continue;
-		}
-
-		const sortByCost = await getCardSortByCost();
-		const sortby = sortByCost ? SortBy.Cost : SortBy.Name;
-		const sortbyname = document.querySelectorAll(`.sortbyname.${sortid}`);
-		const sortbycost = document.querySelectorAll(`.sortbycost.${sortid}`);
-		const sortbyset = document.querySelectorAll(`.sortbyset.${sortid}`);
-		const startsort = document.querySelectorAll(`.startsort.${sortid}`);
-		galleries[sortid] = {
-			sortbyname: sortbyname[0] as HTMLElement,
-			sortbycost: sortbycost[0] as HTMLElement,
-			sortbyset: sortbyset[0] as HTMLElement,
-			startsort: startsort[0] as HTMLElement,
-			sortby: sortby,
-			groupsets: false,
-		};
-		sortbyname[0].addEventListener("click", startSort);
-		sortbycost[0].addEventListener("click", startSort);
-		sortbyset[0].addEventListener("click", startSort);
-		(sortbyset[0] as HTMLElement).style.cursor = "pointer";
+		await registerGallery(elems[i]);
 	}
 	for (const sortid in galleries) {
 		sortGalleries(sortid);
@@ -250,14 +130,14 @@ export async function initSorting(): Promise<void> {
 
 /**
  * Applies card sorting preference to all galleries.
- * @param curVal - Sort preference: SortBy.Name for name, SortBy.Cost for cost
+ * @param {boolean} byCost - Sort preference: false for name, true for cost
  * @returns {void}
  */
 export function applyCardSortByCost(byCost: boolean): void {
-	const sortBy = byCost ? SortBy.Cost : SortBy.Name;
+	const sortby = byCost ? SortBy.Cost : SortBy.Name;
 	for (const sortid in galleries) {
-		if (galleries[sortid].sortby !== sortBy) {
-			galleries[sortid].sortby = sortBy;
+		if (galleries[sortid].sortby !== sortby) {
+			galleries[sortid].sortby = sortby;
 			sortGalleries(sortid);
 		}
 	}

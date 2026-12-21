@@ -1,0 +1,6 @@
+.mw-collapsible span.card-popup a:hover + span,
+.mw-collapsible span.card-popup img {
+	display: none;
+	visibility: hidden;
+	opacity: 0;
+}

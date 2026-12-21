@@ -1,1 +1,3 @@
 pnpm-lock.yaml
+src/wiki/templates/
+src/dev/api/templates/

@@ -1,11 +1,20 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { log } from "./logging.js";
+import { log } from "../logging.js";
 
+/** Directory of card articles waiting to be vetted */
 const TO_VET_DIR = "data/card-summaries/to-vet";
+/** Discussion template applied to every card article */
 const TEMPLATE_FILE = "data/card-summaries/DISCUSSION_TEMPLATE.wiki";
+/** Combined discussion page output path */
 const OUTPUT_FILE = "tmp/all-discussions.wiki";
 
+/** Render the discussion template for a single card */
+function renderDiscussion(template: string, cardName: string, cardContent: string): string {
+	return template.replace(/<CARD_NAME>/g, cardName).replace(/<ARTICLE_CONTENT>/g, cardContent);
+}
+
+/** Generate one combined discussion page from every card file awaiting vetting */
 async function main(): Promise<void> {
 	const template = fs.readFileSync(TEMPLATE_FILE, "utf8");
 	const cardFiles = fs
@@ -19,8 +28,7 @@ async function main(): Promise<void> {
 		const cardName = path.basename(file, ".wiki").replace(/_/g, " ");
 		const cardPath = path.join(TO_VET_DIR, file);
 		const cardContent = fs.readFileSync(cardPath, "utf8").trim();
-		const discussion = template.replace(/<CARD_NAME>/g, cardName).replace(/<ARTICLE_CONTENT>/g, cardContent);
-		discussions.push(discussion);
+		discussions.push(renderDiscussion(template, cardName, cardContent));
 	}
 
 	const combinedContent = discussions.join("\n\n");

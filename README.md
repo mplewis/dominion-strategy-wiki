@@ -25,6 +25,15 @@ The dev server will:
 
 This makes development much faster than manually uploading changes to the wiki each time.
 
+## Anubis Bypass
+
+The wiki sits behind [Anubis](https://github.com/TecharoHQ/anubis) bot protection, so every request must send a `Dominion-Wiki-Client` header with a secret value. The value is stored in 1Password as "Dominion Strategy Wiki skip-Anubis header".
+
+- **Card Sandbox**: paste the value into the masked "DWC header" field in the navigation bar. It is persisted in localStorage and sent with every wiki request.
+- **Scripts and CI**: set the `DOMINION_WIKI_CLIENT` environment variable (`.env` locally, a GitHub Actions secret of the same name for deployments).
+
+When the header is missing or wrong, tools fail with an "Anubis bot-challenge page" error instead of a confusing missing-content error.
+
 ## Project Structure
 
 - `src/wiki/` - Source code for the MediaWiki common.js file

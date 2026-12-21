@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { compareCardCosts, parseCostString } from "./cost-parser.js";
 
-// Scraped from all expansion pages on the wiki on 2025-08-16
+/** Cost CSS classes scraped from all expansion pages on the wiki on 2025-08-16 */
 const WIKI_COST_CLASSES = [
 	"cost",
 	"cost$00",
