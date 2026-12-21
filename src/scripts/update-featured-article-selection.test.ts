@@ -1,126 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-	normalizeArticleName,
-	parseListOfFeaturedArticles,
-	selectRandomUnfeaturedArticle,
-} from "./update-featured-article.js";
+import { normalizeArticleName, selectNextFeaturedArticle } from "./update-featured-article.js";
 
-describe("parseListOfFeaturedArticles", () => {
-	it("extracts card names from {{Card|Name}} templates", () => {
-		const content = `
-		{| class="wikitable sortable" style="text-align:center;"
-		! Card !! Date Featured
-		|-
-		|{{Card|Pillage}} || 2024-11-26
-		|-
-		|{{Card|Peasant}} || 2024-09-29
-		|-
-		|{{Card|Prince}} || 2022-04-25
-		|}
-		`;
-
-		const result = parseListOfFeaturedArticles(content);
-		expect(result).toContain("Pillage");
-		expect(result).toContain("Peasant");
-		expect(result).toContain("Prince");
-	});
-
-	it("extracts event names from {{Event|Name}} templates", () => {
-		const content = `
-		|-
-		|{{Event|Pathfinding}} || 2021-09-19
-		|-
-		|{{Event|Triumph}} || 2021-08-14
-		`;
-
-		const result = parseListOfFeaturedArticles(content);
-		expect(result).toContain("Pathfinding");
-		expect(result).toContain("Triumph");
-	});
-
-	it("extracts project names from {{Project|Name}} templates", () => {
-		const content = `
-		|-
-		|{{Project|Innovation}} || 2021-10-17
-		|-
-		|{{Project|Citadel}} || 2021-08-09
-		`;
-
-		const result = parseListOfFeaturedArticles(content);
-		expect(result).toContain("Innovation");
-		expect(result).toContain("Citadel");
-	});
-
-	it("extracts landmark names from {{Landmark|Name}} templates", () => {
-		const content = `
-		|-
-		|{{Landmark|Battlefield}} || 2021-10-04
-		`;
-
-		const result = parseListOfFeaturedArticles(content);
-		expect(result).toContain("Battlefield");
-	});
-
-	it("extracts set names from {{Set|Name}} templates", () => {
-		const content = `
-		|-
-		|{{Set|Renaissance}} || 2019-02-01
-		|-
-		|{{Set|Nocturne}} || 2018-07-07
-		`;
-
-		const result = parseListOfFeaturedArticles(content);
-		expect(result).toContain("Renaissance");
-		expect(result).toContain("Nocturne");
-	});
-
-	it("extracts plain links like [[Dominion Online]]", () => {
-		const content = `
-		|-
-		|[[Dominion Online]] || 2015-10-15
-		`;
-
-		const result = parseListOfFeaturedArticles(content);
-		expect(result).toContain("Dominion Online");
-	});
-
-	it("ignores links with colons (namespace links)", () => {
-		const content = `
-		|-
-		|[[File:SomeImage.jpg]] || 2021-01-01
-		|-
-		|[[Category:SomeCategory]] || 2021-01-01
-		|-
-		|{{Card|ValidCard}} || 2021-01-01
-		`;
-
-		const result = parseListOfFeaturedArticles(content);
-		expect(result).not.toContain("File:SomeImage.jpg");
-		expect(result).not.toContain("Category:SomeCategory");
-		expect(result).toContain("ValidCard");
-	});
-
-	it("deduplicates when same article appears multiple times", () => {
-		const content = `
-		|-
-		|{{Card|Prince}} || 2022-04-25
-		|-
-		|{{Card|Prince}} || 2016-05-12
-		|-
-		|[[Prince]] || 2015-01-01
-		`;
-
-		const result = parseListOfFeaturedArticles(content);
-		const princeCount = result.filter((name) => name === "Prince").length;
-		expect(princeCount).toBe(1);
-	});
-
-	it("returns empty array for content with no featured articles", () => {
-		const content = "This is just some random text with no templates.";
-		const result = parseListOfFeaturedArticles(content);
-		expect(result).toEqual([]);
-	});
-});
+/** Build dated entries like Article 00 (oldest) through Article NN (newest) */
+function datedArticles(count: number): { available: string[]; lastFeatured: Map<string, string> } {
+	const available: string[] = [];
+	const lastFeatured = new Map<string, string>();
+	for (let index = 0; index < count; index++) {
+		const name = `Article ${String(index).padStart(2, "0")}`;
+		available.push(name);
+		lastFeatured.set(normalizeArticleName(name), `2000-01-${String(index + 1).padStart(2, "0")}`);
+	}
+	return { available, lastFeatured };
+}
 
 describe("normalizeArticleName", () => {
 	it("removes all non-alphanumeric characters", () => {
@@ -136,7 +27,7 @@ describe("normalizeArticleName", () => {
 	});
 });
 
-describe("selectRandomUnfeaturedArticle", () => {
+describe("selectNextFeaturedArticle", () => {
 	const originalRandom = Math.random;
 
 	beforeEach(() => {
@@ -147,35 +38,75 @@ describe("selectRandomUnfeaturedArticle", () => {
 		Math.random = originalRandom;
 	});
 
-	it("selects from unfeatured articles only", () => {
+	it("picks only among never-featured articles while any remain", () => {
 		const available = ["Village", "Chapel", "Black Market", "Witch"];
-		const featured = ["village", "chapel"];
+		const lastFeatured = new Map([
+			["village", "2020-01-01"],
+			["chapel", "2021-01-01"],
+		]);
 
-		const result = selectRandomUnfeaturedArticle(available, featured);
-		expect(["Black Market", "Witch"]).toContain(result);
+		for (const roll of [0, 0.99]) {
+			Math.random = vi.fn(() => roll);
+			const result = selectNextFeaturedArticle(available, lastFeatured);
+			expect(["Black Market", "Witch"]).toContain(result);
+		}
 	});
 
-	it("is case insensitive when comparing featured articles", () => {
-		const available = ["Village", "Chapel"];
-		const featured = ["VILLAGE", "chapel"];
+	it("picks from the oldest quarter of a dated pool", () => {
+		const { available, lastFeatured } = datedArticles(20);
+		const oldestQuarter = available.slice(0, 5);
 
-		const result = () => selectRandomUnfeaturedArticle(available, featured);
-		expect(result).toThrow("No unfeatured articles available");
+		for (const roll of [0, 0.5, 0.99]) {
+			Math.random = vi.fn(() => roll);
+			const result = selectNextFeaturedArticle(available, lastFeatured);
+			expect(oldestQuarter).toContain(result);
+		}
 	});
 
-	it("handles different formats in comparison", () => {
-		const available = ["Black Market", "Way of the Monkey"];
-		const featured = ["Black_Market"];
+	it("never picks the newest articles in a small pool floored at four", () => {
+		const { available, lastFeatured } = datedArticles(6);
+		const oldestFour = available.slice(0, 4);
 
-		const result = selectRandomUnfeaturedArticle(available, featured);
-		expect(result).toBe("Way of the Monkey");
+		for (const roll of [0, 0.5, 0.99]) {
+			Math.random = vi.fn(() => roll);
+			const result = selectNextFeaturedArticle(available, lastFeatured);
+			expect(oldestFour).toContain(result);
+		}
 	});
 
-	it("throws error when no unfeatured articles available", () => {
-		const available = ["Village", "Chapel"];
-		const featured = ["Village", "Chapel"];
+	it("weights ranks so the oldest is about twice as likely as the pool median", () => {
+		const { available, lastFeatured } = datedArticles(5);
+		const pickAt = (roll: number) => {
+			Math.random = vi.fn(() => roll);
+			return selectNextFeaturedArticle(available, lastFeatured);
+		};
 
-		const result = () => selectRandomUnfeaturedArticle(available, featured);
-		expect(result).toThrow("No unfeatured articles available");
+		expect(pickAt(0.39)).toBe("Article 00");
+		expect(pickAt(0.4)).toBe("Article 01");
+		expect(pickAt(0.69)).toBe("Article 01");
+		expect(pickAt(0.7)).toBe("Article 02");
+		expect(pickAt(0.99)).toBe("Article 03");
+	});
+
+	it("keeps tied-oldest articles at the top ranks", () => {
+		const available = ["Xavier", "Yorick", "Zelda", "Wanda"];
+		const lastFeatured = new Map([
+			["xavier", "2020-01-01"],
+			["yorick", "2020-01-01"],
+			["zelda", "2021-01-01"],
+			["wanda", "2022-01-01"],
+		]);
+
+		Math.random = vi.fn(() => 0);
+		expect(["Xavier", "Yorick"]).toContain(selectNextFeaturedArticle(available, lastFeatured));
+		Math.random = vi.fn(() => 0.5);
+		expect(["Xavier", "Yorick"]).toContain(selectNextFeaturedArticle(available, lastFeatured));
+		Math.random = vi.fn(() => 0.99);
+		expect(selectNextFeaturedArticle(available, lastFeatured)).toBe("Zelda");
+	});
+
+	it("throws error when no articles are available", () => {
+		const result = () => selectNextFeaturedArticle([], new Map());
+		expect(result).toThrow("No available articles found");
 	});
 });
