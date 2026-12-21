@@ -1,6 +1,7 @@
 // Scrape all card classes from the wiki and save to tmp/cost-classes.json.
 // Run with `pnpx tsx src/scripts/scrape-all-card-cost-classes.ts`
 
+import "dotenv/config";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import * as cheerio from "cheerio";

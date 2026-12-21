@@ -3,6 +3,7 @@ import { ContentFrame, ErrorAlert, LoadingSpinner, Navigation } from "./componen
 import { useCardSets } from "./hooks/useCardSets";
 import { usePageData } from "./hooks/usePageData";
 import { useServerConnection } from "./hooks/useServerConnection";
+import { useWikiClientHeader } from "./hooks/useWikiClientHeader";
 import type { WikiPageData } from "./types";
 
 /** Main application container with column layout */
@@ -34,7 +35,8 @@ const renderContent = (loading: boolean, pageData: WikiPageData | null) => {
 /** Main application component */
 const App = () => {
 	const { cardSets, selectedSet, setSelectedSet, error: setsError } = useCardSets();
-	const { pageData, loading, error: pageError, refresh } = usePageData(selectedSet);
+	const { clientHeader, setClientHeader } = useWikiClientHeader();
+	const { pageData, loading, error: pageError, refresh } = usePageData(selectedSet, clientHeader);
 	const { isConnected, connectionError, wsMessage } = useServerConnection(refresh);
 
 	return (
@@ -46,6 +48,8 @@ const App = () => {
 				wsConnected={isConnected}
 				connectionError={connectionError}
 				wsMessage={wsMessage}
+				clientHeader={clientHeader}
+				onClientHeaderChange={setClientHeader}
 				onSetChange={setSelectedSet}
 				onRefresh={refresh}
 			/>

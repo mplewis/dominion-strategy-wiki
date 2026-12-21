@@ -14,8 +14,8 @@ interface UsePageDataReturn {
 	refresh: () => void;
 }
 
-/** Loads the processed wiki page for the selected card set, reloading when the selection changes */
-export const usePageData = (selectedSet: string): UsePageDataReturn => {
+/** Loads the processed wiki page for the selected card set, reloading when the selection or client header changes */
+export const usePageData = (selectedSet: string, clientHeader: string): UsePageDataReturn => {
 	const [pageData, setPageData] = useState<WikiPageData | null>(null);
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string>("");
@@ -28,7 +28,7 @@ export const usePageData = (selectedSet: string): UsePageDataReturn => {
 			setError("");
 
 			try {
-				const processed = await getWikiPage(selectedSet, forceRefresh);
+				const processed = await getWikiPage(selectedSet, forceRefresh, clientHeader || undefined);
 				setPageData(processed);
 			} catch (err) {
 				setError(`Failed to load page data: ${err instanceof Error ? err.message : String(err)}`);
@@ -36,7 +36,7 @@ export const usePageData = (selectedSet: string): UsePageDataReturn => {
 				setLoading(false);
 			}
 		},
-		[selectedSet],
+		[selectedSet, clientHeader],
 	);
 
 	useEffect(() => {

@@ -5,6 +5,7 @@ import { log } from "../../logging.js";
 import cacheService from "./services/cache.js";
 import { processWikiPage } from "./services/injector.js";
 import { CARD_SETS, getWikiPageBySetId } from "./services/scraper.js";
+import { WIKI_CLIENT_HEADER_NAME } from "./services/wiki-client.js";
 
 /** Handles requests for the available card set names */
 function handleCardSetsRequest(_req: Request, res: Response): void {
@@ -16,9 +17,11 @@ async function handleWikiPageRequest(req: Request, res: Response): Promise<void>
 	try {
 		const { setId } = req.params;
 		const forceRefresh = req.query.refresh === "true";
-		const { extract } = CARD_SETS[setId];
-		const pageData = await getWikiPageBySetId(setId, extract, forceRefresh);
-		const html = await processWikiPage(pageData.content, forceRefresh);
+		const clientHeader = req.get(WIKI_CLIENT_HEADER_NAME) ?? undefined;
+		const cardSet = CARD_SETS[setId];
+		if (!cardSet) throw new Error(`Unknown card set: ${setId}`);
+		const pageData = await getWikiPageBySetId(setId, cardSet.extract, forceRefresh, clientHeader);
+		const html = await processWikiPage(pageData.content, forceRefresh, clientHeader);
 		res.json({ success: true, data: { html } });
 	} catch (error) {
 		log.error({ error: error.message }, "Error processing wiki page");

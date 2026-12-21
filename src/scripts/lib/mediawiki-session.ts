@@ -1,6 +1,7 @@
 import type { AxiosResponse } from "axios";
 import * as axios from "axios";
 import type { MediaWikiConfig, MediaWikiSession } from "./mediawiki-types.js";
+import { wikiClientHeaders } from "./wiki-client.js";
 
 /** Maximum number of login attempts, covering the extra round-trip that NeedToken responses require */
 const MAX_LOGIN_ATTEMPTS = 2;
@@ -41,6 +42,7 @@ async function requestLogin(config: MediaWikiConfig, session: MediaWikiSession):
 
 	const tokenResponse = await axios.get(apiUrl, {
 		params: { action: "query", meta: "tokens", type: "login", format: "json" },
+		headers: wikiClientHeaders(),
 	});
 	storeCookies(tokenResponse, session);
 	const loginToken = tokenResponse.data.query.tokens.logintoken;
@@ -55,6 +57,7 @@ async function requestLogin(config: MediaWikiConfig, session: MediaWikiSession):
 
 	const loginResponse = await axios.post(apiUrl, loginData, {
 		headers: {
+			...wikiClientHeaders(),
 			Cookie: getCookieHeader(session),
 			"Content-Type": "application/x-www-form-urlencoded",
 		},
@@ -85,7 +88,7 @@ export async function getEditToken(config: MediaWikiConfig, session: MediaWikiSe
 	const apiUrl = `${config.baseUrl}/api.php`;
 	const response = await axios.get(apiUrl, {
 		params: { action: "query", meta: "tokens", format: "json" },
-		headers: { Cookie: getCookieHeader(session) },
+		headers: { ...wikiClientHeaders(), Cookie: getCookieHeader(session) },
 	});
 	session.editToken = response.data.query.tokens.csrftoken || null;
 	if (!session.editToken) {

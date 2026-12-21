@@ -3,6 +3,7 @@ import * as axios from "axios";
 import cacheService from "./cache.js";
 import { CARD_SETS, ExtractGoal, getCardSetInfo, WIKI_URL } from "./card-sets.js";
 import { extractCardsGallerySection, extractPageBodySection } from "./scraper-extract.js";
+import { assertNotChallengePage, resolveWikiClientHeaders } from "./wiki-client.js";
 
 export { CARD_SETS, ExtractGoal, getCardSetInfo, WIKI_URL };
 export { extractCardsGallerySection, extractPageBodySection };
@@ -28,12 +29,14 @@ export interface WikiPageData {
  * @param url - Full URL to the wiki page
  * @param extractGoal - Which part of the page to extract
  * @param forceRefresh - If true, bypasses cache and fetches fresh content
+ * @param clientHeader - Dominion-Wiki-Client header value to bypass Anubis; falls back to the environment
  * @returns Promise containing the extracted page content
  */
 export async function fetchWikiPage(
 	url: string,
 	extractGoal: ExtractGoal,
 	forceRefresh: boolean,
+	clientHeader?: string,
 ): Promise<WikiPageData> {
 	if (!forceRefresh) {
 		const cached = await cacheService.getPageCache(url);
@@ -41,9 +44,11 @@ export async function fetchWikiPage(
 	}
 
 	const response: AxiosResponse<string> = await axios.get(url, {
-		headers: { "User-Agent": USER_AGENT },
+		headers: { "User-Agent": USER_AGENT, ...resolveWikiClientHeaders(clientHeader) },
 		timeout: REQUEST_TIMEOUT,
 	});
+
+	assertNotChallengePage(response.data);
 
 	const fullContent = response.data;
 	const extractedContent =
@@ -64,6 +69,7 @@ export async function fetchWikiPage(
  * @param displayName - Human-readable card set name (e.g., "Dark Ages")
  * @param extractGoal - Which part of the page to extract
  * @param forceRefresh - If true, bypasses cache and fetches fresh content
+ * @param clientHeader - Dominion-Wiki-Client header value to bypass Anubis; falls back to the environment
  * @returns Promise containing the extracted page content
  * @throws Error when the display name is not in CARD_SETS
  */
@@ -71,8 +77,9 @@ export async function getWikiPageBySetId(
 	displayName: string,
 	extractGoal: ExtractGoal,
 	forceRefresh: boolean,
+	clientHeader?: string,
 ): Promise<WikiPageData> {
 	const cardSet = getCardSetInfo(displayName);
 	if (!cardSet) throw new Error(`Unknown card set: ${displayName}`);
-	return fetchWikiPage(cardSet.url, extractGoal, forceRefresh);
+	return fetchWikiPage(cardSet.url, extractGoal, forceRefresh, clientHeader);
 }

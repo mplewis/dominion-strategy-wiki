@@ -6,6 +6,7 @@ import { log } from "../../../logging.js";
 import buildService from "./builder.js";
 import cacheService from "./cache.js";
 import { renderTemplate } from "./templates.js";
+import { assertNotChallengePage, resolveWikiClientHeaders } from "./wiki-client.js";
 
 /** Current file path for ES modules */
 const __filename = fileURLToPath(import.meta.url);
@@ -20,7 +21,7 @@ const COMMON_CSS_URL = "https://wiki.dominionstrategy.com/index.php/MediaWiki:Co
 const MAIN_PAGE_URL = "https://wiki.dominionstrategy.com/index.php/Main_Page";
 
 /** Fetches and extracts the MediaWiki sidebar HTML from the Main Page */
-async function getSidebarTemplate(forceRefresh: boolean): Promise<string> {
+async function getSidebarTemplate(forceRefresh: boolean, clientHeader?: string): Promise<string> {
 	await cacheService.init();
 	if (!forceRefresh) {
 		const cached = await cacheService.getPageCache(MAIN_PAGE_URL);
@@ -28,11 +29,12 @@ async function getSidebarTemplate(forceRefresh: boolean): Promise<string> {
 	}
 
 	try {
-		const response = await fetch(MAIN_PAGE_URL);
+		const response = await fetch(MAIN_PAGE_URL, { headers: resolveWikiClientHeaders(clientHeader) });
 		if (!response.ok) {
 			throw new Error(`HTTP ${response.status}: ${response.statusText}`);
 		}
 		const htmlContent = await response.text();
+		assertNotChallengePage(htmlContent);
 
 		const $ = cheerio.load(htmlContent);
 		const sidebarHtml = $("#mw-panel").html();
@@ -61,19 +63,20 @@ async function getLayoutCss(): Promise<string> {
 }
 
 /** Fetches and caches the common CSS content from the wiki */
-async function getCommonCssContent(forceRefresh: boolean): Promise<string> {
+async function getCommonCssContent(forceRefresh: boolean, clientHeader?: string): Promise<string> {
 	await cacheService.init();
 	if (!forceRefresh) {
 		const cached = await cacheService.getPageCache(COMMON_CSS_URL);
 		if (cached) return cached.content;
 	}
 
-	const response = await fetch(COMMON_CSS_URL);
+	const response = await fetch(COMMON_CSS_URL, { headers: resolveWikiClientHeaders(clientHeader) });
 	if (!response.ok) {
 		throw new Error(`HTTP ${response.status}: ${response.statusText}`);
 	}
 
 	const cssContent = await response.text();
+	assertNotChallengePage(cssContent);
 	await cacheService.setPageCache(COMMON_CSS_URL, cssContent);
 	return cssContent;
 }
@@ -89,11 +92,11 @@ async function getCommonJsContent(): Promise<string> {
 }
 
 /** Injects CSS and JS assets into HTML content */
-export async function injectAssets(htmlContent: string, forceRefresh: boolean): Promise<string> {
+export async function injectAssets(htmlContent: string, forceRefresh: boolean, clientHeader?: string): Promise<string> {
 	const $ = cheerio.load(htmlContent);
 	const [commonJsContent, commonCssContent, layoutCss] = await Promise.all([
 		getCommonJsContent(),
-		getCommonCssContent(forceRefresh),
+		getCommonCssContent(forceRefresh, clientHeader),
 		getLayoutCss(),
 	]);
 	$("head").append(`<style type="text/css">${layoutCss}</style>`);
@@ -103,11 +106,15 @@ export async function injectAssets(htmlContent: string, forceRefresh: boolean): 
 }
 
 /** Processes wiki page HTML by wrapping it in the page container and injecting common assets */
-export async function processWikiPage(htmlContent: string, forceRefresh: boolean): Promise<string> {
-	const sidebarHtml = await getSidebarTemplate(forceRefresh);
+export async function processWikiPage(
+	htmlContent: string,
+	forceRefresh: boolean,
+	clientHeader?: string,
+): Promise<string> {
+	const sidebarHtml = await getSidebarTemplate(forceRefresh, clientHeader);
 	const wrappedContent = await renderTemplate("page-container.html", {
 		SIDEBAR: sidebarHtml,
 		CONTENT: htmlContent,
 	});
-	return await injectAssets(wrappedContent, forceRefresh);
+	return await injectAssets(wrappedContent, forceRefresh, clientHeader);
 }

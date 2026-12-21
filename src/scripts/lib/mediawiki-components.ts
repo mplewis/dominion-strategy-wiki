@@ -1,5 +1,6 @@
 import * as axios from "axios";
 import type { MediaWikiConfig } from "./mediawiki-types.js";
+import { assertNotChallengePage, wikiClientHeaders } from "./wiki-client.js";
 
 /** Maps wiki category names to the game component types they identify */
 const CATEGORY_TO_TYPE: Record<string, string> = {
@@ -44,7 +45,8 @@ export async function queryComponentType(config: MediaWikiConfig, name: string):
 		titles: name,
 		format: "json",
 	});
-	const response = await axios.get(apiUrl, { params });
+	const response = await axios.get(apiUrl, { params, headers: wikiClientHeaders() });
+	assertNotChallengePage(typeof response.data === "string" ? response.data : JSON.stringify(response.data));
 	if (response.data.error) throw new Error(`MediaWiki API error: ${response.data.error.info}`);
 	const pages = response.data.query?.pages;
 	if (!pages) return [];

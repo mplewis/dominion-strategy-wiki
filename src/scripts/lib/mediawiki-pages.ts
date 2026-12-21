@@ -1,6 +1,7 @@
 import * as axios from "axios";
 import { getCookieHeader } from "./mediawiki-session.js";
 import type { MediaWikiConfig, MediaWikiSession } from "./mediawiki-types.js";
+import { assertNotChallengePage, wikiClientHeaders } from "./wiki-client.js";
 
 /** Repository URL appended to every edit summary */
 const REPO_URL = "https://github.com/mplewis/dominion-strategy-wiki";
@@ -30,7 +31,8 @@ function buildEditSummary(summary?: string): string {
 /** Get the content of a MediaWiki page */
 export async function getPageContent(config: MediaWikiConfig, title: string): Promise<string> {
 	const url = `${config.baseUrl}/index.php?title=${encodeURIComponent(title)}&action=raw`;
-	const response = await axios.get(url);
+	const response = await axios.get(url, { headers: wikiClientHeaders() });
+	assertNotChallengePage(response.data);
 	return response.data;
 }
 
@@ -55,6 +57,7 @@ export async function updatePage(
 
 	const response = await axios.post(apiUrl, editData, {
 		headers: {
+			...wikiClientHeaders(),
 			Cookie: getCookieHeader(session),
 			"Content-Type": "application/x-www-form-urlencoded",
 		},
