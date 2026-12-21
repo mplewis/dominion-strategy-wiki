@@ -10,17 +10,18 @@ const Container = styled.div`
 		0 10px 15px -3px rgb(0 0 0 / 0.1),
 		0 4px 6px -2px rgb(0 0 0 / 0.05);
 	flex: 1;
+	min-height: 0;
 	display: flex;
 	flex-direction: column;
 	overflow: hidden;
 `;
 
-/** Iframe container with full dimensions */
+/** Iframe container that fills the remaining frame height */
 const FrameContainer = styled.div`
 	position: relative;
 	width: 100%;
-	height: 100%;
 	flex: 1;
+	min-height: 0;
 	margin: 0 auto;
 `;
 

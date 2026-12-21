@@ -6,19 +6,22 @@ import { useServerConnection } from "./hooks/useServerConnection";
 import { useWikiClientHeader } from "./hooks/useWikiClientHeader";
 import type { WikiPageData } from "./types";
 
-/** Main application container with column layout */
+/** Main application container with column layout and fixed app-shell height */
 const AppContainer = styled.div`
 	display: flex;
 	flex-direction: column;
-	min-height: 100vh;
+	height: 100vh;
+	overflow: hidden;
 	background-color: #ccc;
 `;
 
-/** Content wrapper with centered max-width layout */
+/** Content wrapper with centered max-width layout, scrollable when content overflows */
 const ContentWrapper = styled.div`
 	display: flex;
 	flex-direction: column;
 	flex: 1;
+	min-height: 0;
+	overflow: auto;
 	padding: 20px;
 	max-width: 80rem;
 	margin: 0 auto;
