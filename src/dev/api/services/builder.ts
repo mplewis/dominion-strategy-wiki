@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { glob } from "glob";
-import { log } from "../../logging.js";
+import { log } from "../../../logging.js";
 
 /** Current file path for ES modules */
 const __filename = fileURLToPath(import.meta.url);
@@ -18,13 +18,16 @@ const PROJECT_ROOT = path.join(__dirname, "../../../..");
 /** Async version of exec */
 const execAsync = promisify(exec);
 
-/** Timeout for build commands */
-const BUILD_TIMEOUT = 30000; // 30 seconds
+/** Timeout for build commands in milliseconds (30 seconds) */
+const BUILD_TIMEOUT = 30000;
 
-/** Build cache interface */
+/** Caches source file modification times to decide when rebuilds are needed */
 interface BuildCache {
+	/** Wall-clock time of the last completed build */
 	lastBuildTime: number;
+	/** Modification times of the source files at the last build */
 	sourceFiles: Map<string, number>;
+	/** Whether a build is currently running */
 	buildInProgress: boolean;
 }
 

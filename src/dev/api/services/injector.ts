@@ -2,9 +2,10 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as cheerio from "cheerio";
-import { log } from "../../logging.js";
+import { log } from "../../../logging.js";
 import buildService from "./builder.js";
 import cacheService from "./cache.js";
+import { renderTemplate } from "./templates.js";
 
 /** Current file path for ES modules */
 const __filename = fileURLToPath(import.meta.url);
@@ -101,16 +102,12 @@ export async function injectAssets(htmlContent: string, forceRefresh: boolean): 
 	return $.html();
 }
 
-/** Processes wiki page HTML by injecting sidebar and common assets */
+/** Processes wiki page HTML by wrapping it in the page container and injecting common assets */
 export async function processWikiPage(htmlContent: string, forceRefresh: boolean): Promise<string> {
 	const sidebarHtml = await getSidebarTemplate(forceRefresh);
-	const wrappedContent = `
-		<div class="page-container">
-			${sidebarHtml}
-			<div class="content-area">
-				${htmlContent}
-			</div>
-		</div>
-	`;
+	const wrappedContent = await renderTemplate("page-container.html", {
+		SIDEBAR: sidebarHtml,
+		CONTENT: htmlContent,
+	});
 	return await injectAssets(wrappedContent, forceRefresh);
 }

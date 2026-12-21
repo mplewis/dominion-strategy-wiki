@@ -80,13 +80,21 @@ const Button = styled.button<{ disabled?: boolean }>`
 
 /** Props for the Navigation component */
 interface NavigationProps {
+	/** Currently selected card set display name, or empty before selection */
 	selectedSet: string;
+	/** Available card set display names */
 	cardSets: string[];
+	/** Whether a page load is currently in flight */
 	loading: boolean;
+	/** Whether the dev server WebSocket connection is open */
 	wsConnected: boolean;
+	/** WebSocket connection failure message, or null when healthy */
 	connectionError: string | null;
+	/** Most recent WebSocket message, or null */
 	wsMessage?: { type: string; payload?: unknown } | null;
+	/** Callback invoked when the selected card set changes */
 	onSetChange: (setId: string) => void;
+	/** Callback invoked to reload the current page data */
 	onRefresh: () => void;
 }
 

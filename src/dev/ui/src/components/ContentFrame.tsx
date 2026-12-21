@@ -33,6 +33,7 @@ const StyledIframe = styled.iframe`
 
 /** Props for the ContentFrame component */
 interface ContentFrameProps {
+	/** Wiki page data to render in the frame */
 	pageData: WikiPageData;
 }
 

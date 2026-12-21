@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
 
-import { log } from "../logging.js";
+import { log } from "../../logging.js";
 import { mountRoutes } from "./routes.js";
 import cacheService from "./services/cache.js";
 import { createFileWatcher, type FileChangeEvent } from "./services/file-watcher.js";
@@ -43,12 +43,85 @@ const EXEC_ID = randomUUID();
 app.use(cors());
 app.use(express.json());
 
+/** Guards against overlapping rebuild runs */
 let buildInProgress = false;
 
-/** Rebuild the common.js files on file change */
+/** Broadcasts the start of a rebuild run to all connected clients */
+function broadcastBuildStarted(event: FileChangeEvent, relativePath: string): void {
+	webSocketService.broadcast({
+		type: "buildStarted",
+		payload: {
+			filePath: relativePath,
+			eventType: event.eventType,
+			timestamp: event.timestamp.toISOString(),
+		},
+	});
+}
+
+/** Broadcasts the successful completion of a rebuild run */
+function broadcastBuildComplete(event: FileChangeEvent, relativePath: string, duration: number): void {
+	webSocketService.broadcast({
+		type: "buildComplete",
+		payload: {
+			success: true,
+			filePath: relativePath,
+			eventType: event.eventType,
+			timestamp: event.timestamp.toISOString(),
+			buildDuration: duration,
+		},
+	});
+}
+
+/** Broadcasts the file change that triggered a completed rebuild */
+function broadcastFileChanged(event: FileChangeEvent, relativePath: string): void {
+	webSocketService.broadcast({
+		type: "fileChanged",
+		payload: {
+			filePath: relativePath,
+			eventType: event.eventType,
+			timestamp: event.timestamp.toISOString(),
+		},
+	});
+}
+
+/** Broadcasts a failed rebuild with a pointer to the server logs */
+function broadcastBuildError(event: FileChangeEvent, relativePath: string): void {
+	webSocketService.broadcast({
+		type: "buildError",
+		payload: {
+			success: false,
+			error: "see console for details",
+			filePath: relativePath,
+			eventType: event.eventType,
+			timestamp: event.timestamp.toISOString(),
+		},
+	});
+}
+
+/** Runs one rebuild of the wiki sources, broadcasting lifecycle events over WebSocket */
+async function runBuild(event: FileChangeEvent, relativePath: string): Promise<void> {
+	broadcastBuildStarted(event, relativePath);
+
+	const startTime = Date.now();
+	try {
+		await execAsync("pnpm build", { cwd: PROJECT_DIR });
+	} catch (error) {
+		log.error({ error: error.message, stderr: error.stderr, stdout: error.stdout }, "Build failed");
+		broadcastBuildError(event, relativePath);
+		return;
+	}
+
+	const duration = Date.now() - startTime;
+	log.info({ duration }, "Build completed successfully");
+	broadcastBuildComplete(event, relativePath, duration);
+	broadcastFileChanged(event, relativePath);
+}
+
+/** Rebuilds the common.js files on file change, skipping runs while another build is active */
 async function rebuild(event: FileChangeEvent): Promise<void> {
 	const relativePath = path.relative(PROJECT_DIR, event.filePath);
 	log.info({ relativePath }, "Source file changed");
+
 	if (buildInProgress) {
 		log.info("Build already in progress, waiting...");
 		return;
@@ -57,69 +130,19 @@ async function rebuild(event: FileChangeEvent): Promise<void> {
 	buildInProgress = true;
 	try {
 		log.info("Triggering rebuild due to source changes...");
-		webSocketService.broadcast({
-			type: "buildStarted",
-			payload: {
-				filePath: relativePath,
-				eventType: event.eventType,
-				timestamp: event.timestamp.toISOString(),
-			},
-		});
-
-		const startTime = Date.now();
-		await execAsync("pnpm build", { cwd: path.join(__dirname, "../../..") });
-		const duration = Date.now() - startTime;
-		log.info({ duration }, "Build completed successfully");
-
-		webSocketService.broadcast({
-			type: "buildComplete",
-			payload: {
-				success: true,
-				filePath: relativePath,
-				eventType: event.eventType,
-				timestamp: event.timestamp.toISOString(),
-				buildDuration: duration,
-			},
-		});
-		webSocketService.broadcast({
-			type: "fileChanged",
-			payload: {
-				filePath: relativePath,
-				eventType: event.eventType,
-				timestamp: event.timestamp.toISOString(),
-			},
-		});
-	} catch (error) {
-		log.error({ error: error.message, stderr: error.stderr, stdout: error.stdout }, "Build failed");
-		webSocketService.broadcast({
-			type: "buildError",
-			payload: {
-				success: false,
-				error: "see console for details",
-				filePath: relativePath,
-				eventType: event.eventType,
-				timestamp: event.timestamp.toISOString(),
-			},
-		});
+		await runBuild(event, relativePath);
 	} finally {
 		buildInProgress = false;
 	}
 }
 
-/** Initializes and starts the Express server with all routes and middleware */
-async function startServer() {
-	await cacheService.init();
+/** Builds the UI bundle in development mode for React DevTools and readable stack traces */
+async function buildUi(): Promise<void> {
+	await execAsync("pnpx vite build --mode development", { cwd: UI_DIR });
+}
 
-	const wikiDir = path.join(__dirname, "../../../src/wiki");
-	const fileWatcher = createFileWatcher(wikiDir);
-	fileWatcher.on("fileChanged", rebuild);
-	fileWatcher.start();
-
-	// Build UI in development mode for better debugging and React DevTools
-	await execAsync("npx vite build --mode development", { cwd: UI_DIR });
-
-	mountRoutes(app);
-
+/** Registers the static file serving and fallback routes for the built UI */
+function mountUiRoutes(): void {
 	app.use(express.static(UI_DIST_DIR));
 	app.use((error: Error, _req: Request, res: Response, _next: NextFunction) => {
 		log.error({ error: error.message }, "Unhandled error");
@@ -128,10 +151,24 @@ async function startServer() {
 			error: "Internal server error",
 		});
 	});
-
 	app.get("*", (_req: Request, res: Response) => {
 		res.sendFile(path.join(UI_DIST_DIR, "index.html"));
 	});
+}
+
+/** Initializes and starts the Express server with all routes and middleware */
+async function startServer(): Promise<void> {
+	await cacheService.init();
+
+	const wikiDir = path.join(PROJECT_DIR, "src/wiki");
+	const fileWatcher = createFileWatcher(wikiDir);
+	fileWatcher.on("fileChanged", rebuild);
+	fileWatcher.start();
+
+	await buildUi();
+
+	mountRoutes(app);
+	mountUiRoutes();
 
 	const server = createServer(app);
 	webSocketService.init(server, EXEC_ID);

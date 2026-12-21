@@ -24,6 +24,7 @@ const ErrorMessage = styled.div`
 
 /** Props for the ErrorAlert component */
 interface ErrorAlertProps {
+	/** Error message to display */
 	message: string;
 }
 
