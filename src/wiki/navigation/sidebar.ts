@@ -1,6 +1,8 @@
+/** Whether the collapsible toggle has been clicked yet, stopping further retry attempts */
 let clickedThings = false;
 
-const delayBetweenAttempts = 100; // ms
+/** Delay between auto-expand attempts, in milliseconds */
+const delayBetweenAttempts = 100;
 
 /**
  * Auto-expands collapsible elements on the Legacy All Cards Navbox page.

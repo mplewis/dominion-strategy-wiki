@@ -2,15 +2,14 @@ import { dominionStrategyStyleSheet } from "../core/stylesheets";
 
 /**
  * Controls visibility of card hover images within collapsible navboxes by
- * managing CSS stylesheets. Can read setting from cookie if 'cookie' is passed.
- * @param curVal true to show images, false to hide
+ * managing the document's adopted stylesheets. Showing images removes every
+ * adopted stylesheet; hiding them adopts the navbox image stylesheet.
+ * @param {boolean} show - true to show images, false to hide them
  * @returns {void}
  */
 export function applyNavboxImages(show: boolean): void {
 	if (show) {
-		while (document.adoptedStyleSheets.pop()) {
-			// Intentionally empty - just removing stylesheets
-		}
+		while (document.adoptedStyleSheets.pop()) {}
 	} else if (dominionStrategyStyleSheet) {
 		document.adoptedStyleSheets.push(dominionStrategyStyleSheet);
 	}

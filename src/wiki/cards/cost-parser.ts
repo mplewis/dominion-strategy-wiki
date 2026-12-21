@@ -9,13 +9,13 @@ export type CardCost = {
 /**
  * Compares two CardCost objects for sorting purposes.
  * Returns negative value if a should come before b, positive if b should come before a, 0 if equal.
+ * Costless cards are ordered before zero-cost cards.
  * @param {CardCost} a - First cost to compare
  * @param {CardCost} b - Second cost to compare
  * @returns {number} Comparison result (-1, 0, or 1)
  */
 export function compareCardCosts(a: CardCost, b: CardCost): number {
 	if (a.coinCost !== b.coinCost) {
-		// Costless cards are sorted before zero-cost cards
 		if (a.coinCost === null) return -1;
 		if (b.coinCost === null) return 1;
 		return a.coinCost - b.coinCost;
