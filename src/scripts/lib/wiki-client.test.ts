@@ -36,4 +36,14 @@ describe("wikiClientHeaders", () => {
 	it("returns no headers when the variable is unset", () => {
 		expect(wikiClientHeaders()).toEqual({});
 	});
+
+	it("strips an embedded header-name prefix from the 1Password value", () => {
+		process.env.DOMINION_WIKI_CLIENT = "Dominion-Wiki-Client: from-1password";
+		expect(wikiClientHeaders()[WIKI_CLIENT_HEADER_NAME]).toBe("from-1password");
+	});
+
+	it("treats a whitespace-only value as unset", () => {
+		process.env.DOMINION_WIKI_CLIENT = "   ";
+		expect(wikiClientHeaders()).toEqual({});
+	});
 });

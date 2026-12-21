@@ -1,25 +1,63 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-/** Extract featured article names from the list page content */
-export function parseListOfFeaturedArticles(content: string): string[] {
-	const featured = new Set<string>();
+/** Most recent feature date per article, keyed by normalized name as YYYY-MM-DD */
+export type LastFeaturedDates = Map<string, string>;
+
+/** Date formats accepted on featured list rows, normalized to dashed ISO form */
+const DATE_PATTERN = /(\d{4})[-/](\d{1,2})[-/](\d{1,2})/;
+
+/** Minimum number of candidates, so a small pool cannot ping-pong */
+const MIN_POOL_SIZE = 4;
+
+/** Divisor turning the available pool into the candidate quarter */
+const POOL_FRACTION = 4;
+
+/** Record the most recent feature date per article from the list page content */
+export function parseLastFeaturedDates(content: string): LastFeaturedDates {
+	const dates: LastFeaturedDates = new Map();
+
+	for (const line of content.split("\n")) {
+		const date = parseRowDate(line);
+		if (date === null) continue;
+		for (const name of extractArticleNames(line)) {
+			const key = normalizeArticleName(name);
+			if (key === "") continue;
+			const prior = dates.get(key);
+			if (prior === undefined || date > prior) dates.set(key, date);
+		}
+	}
+
+	return dates;
+}
+
+/** Pull the first date on a row, normalized to YYYY-MM-DD, or null when absent */
+function parseRowDate(line: string): string | null {
+	const match = DATE_PATTERN.exec(line);
+	if (match === null) return null;
+	const [, year, month, day] = match;
+	return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+}
+
+/** Pull article names out of one line, from component templates and plain wiki links */
+function extractArticleNames(line: string): string[] {
+	const names: string[] = [];
 
 	const templateRegex = /\{\{(?:Card|Event|Project|Landmark|Set)\|([^}]+)\}\}/g;
-	let match = templateRegex.exec(content);
+	let match = templateRegex.exec(line);
 	while (match !== null) {
-		featured.add(match[1]);
-		match = templateRegex.exec(content);
+		names.push(match[1]);
+		match = templateRegex.exec(line);
 	}
 
 	const linkRegex = /\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g;
-	match = linkRegex.exec(content);
+	match = linkRegex.exec(line);
 	while (match !== null) {
-		if (!match[1].includes(":")) featured.add(match[1]);
-		match = linkRegex.exec(content);
+		if (!match[1].includes(":")) names.push(match[1]);
+		match = linkRegex.exec(line);
 	}
 
-	return Array.from(featured);
+	return names;
 }
 
 /** Get available articles from the directory */
@@ -38,14 +76,54 @@ export function normalizeArticleName(name: string): string {
 		.trim();
 }
 
-/** Select a random unfeatured article */
-export function selectRandomUnfeaturedArticle(available: string[], featured: string[]): string {
-	const normalizedFeatured = featured.map(normalizeArticleName);
-	const unfeatured = available.filter((article) => !normalizedFeatured.includes(normalizeArticleName(article)));
-	if (unfeatured.length === 0) throw new Error("No unfeatured articles available");
+/** Pick the next featured article: never-featured first, else a rank-weighted pick from the oldest quarter */
+export function selectNextFeaturedArticle(available: string[], lastFeatured: LastFeaturedDates): string {
+	if (available.length === 0) throw new Error("No available articles found");
 
-	const randomIndex = Math.floor(Math.random() * unfeatured.length);
-	return unfeatured[randomIndex];
+	const dated = available.map((article) => ({
+		article,
+		date: lastFeatured.get(normalizeArticleName(article)),
+	}));
+
+	const neverFeatured = dated.filter((entry) => entry.date === undefined).map((entry) => entry.article);
+	if (neverFeatured.length > 0) return pickUniform(neverFeatured);
+
+	return pickFromOldestQuarter(dated as { article: string; date: string }[]);
+}
+
+/** Rank-weighted pick from the oldest quarter of dated articles, never the most recent pick */
+function pickFromOldestQuarter(dated: { article: string; date: string }[]): string {
+	shuffle(dated);
+	dated.sort((a, b) => (a.date < b.date ? -1 : 1));
+
+	const pool = dated.slice(0, candidatePoolSize(dated.length));
+	const weights = pool.map((_, index) => pool.length - index);
+
+	let roll = Math.random() * weights.reduce((sum, weight) => sum + weight, 0);
+	for (let index = 0; index < pool.length; index++) {
+		roll -= weights[index];
+		if (roll < 0) return pool[index].article;
+	}
+	return pool[pool.length - 1].article;
+}
+
+/** Candidate count: a quarter of the pool, floored at the minimum, never covering the newest article alone */
+function candidatePoolSize(count: number): number {
+	const quarter = Math.ceil(count / POOL_FRACTION);
+	return Math.max(1, Math.min(Math.max(MIN_POOL_SIZE, quarter), count - 1));
+}
+
+/** Uniform random pick from a list */
+function pickUniform<T>(items: T[]): T {
+	return items[Math.floor(Math.random() * items.length)];
+}
+
+/** In-place Fisher-Yates shuffle, giving tied dates a random order under the stable sort */
+function shuffle<T>(items: T[]): void {
+	for (let index = items.length - 1; index > 0; index--) {
+		const swap = Math.floor(Math.random() * (index + 1));
+		[items[index], items[swap]] = [items[swap], items[index]];
+	}
 }
 
 /** Load article content from file */

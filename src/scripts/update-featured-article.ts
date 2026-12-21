@@ -7,8 +7,8 @@ import {
 	getAvailableArticles,
 	getCurrentDate,
 	loadArticleContent,
-	parseListOfFeaturedArticles,
-	selectRandomUnfeaturedArticle,
+	parseLastFeaturedDates,
+	selectNextFeaturedArticle,
 } from "./lib/featured-article.js";
 import {
 	checkContent,
@@ -28,8 +28,8 @@ export {
 	getAvailableArticles,
 	getCurrentDate,
 	normalizeArticleName,
-	parseListOfFeaturedArticles,
-	selectRandomUnfeaturedArticle,
+	parseLastFeaturedDates,
+	selectNextFeaturedArticle,
 } from "./lib/featured-article.js";
 
 /** Base URL of the Dominion strategy wiki */
@@ -38,6 +38,17 @@ const MEDIAWIKI_BASE_URL = "https://wiki.dominionstrategy.com";
 const FEATURED_ARTICLE_TEMPLATE = "Template:Featured_article";
 /** Wiki page listing every article that has been featured */
 const FEATURED_ARTICLES_LIST = "List_of_Featured_Articles";
+
+/** The chosen article and every pending wiki change derived from it */
+interface FeaturedArticlePlan {
+	article: string;
+	articleContent: string;
+	templateType: string;
+	date: string;
+	updatedListContent: string;
+	templateNeedsUpdate: boolean;
+	listNeedsUpdate: boolean;
+}
 
 /** Get a required environment variable, throwing an error if it's not set */
 function mustEnv(key: string): string {
@@ -56,17 +67,6 @@ function parseArgs(): { articlesDir: string; dryRun: boolean } {
 	return { articlesDir, dryRun };
 }
 
-/** The chosen article and every pending wiki change derived from it */
-interface FeaturedArticlePlan {
-	article: string;
-	articleContent: string;
-	templateType: string;
-	date: string;
-	updatedListContent: string;
-	templateNeedsUpdate: boolean;
-	listNeedsUpdate: boolean;
-}
-
 /** Build the MediaWiki connection config, requiring credentials unless this is a dry run */
 function buildConfig(dryRun: boolean): MediaWikiConfig {
 	return {
@@ -79,13 +79,13 @@ function buildConfig(dryRun: boolean): MediaWikiConfig {
 /** Gather the featured list, pick the next article, and compute the pending wiki changes */
 async function buildUpdatePlan(config: MediaWikiConfig, articlesPath: string): Promise<FeaturedArticlePlan> {
 	const featuredListContent = await getPageContent(config, FEATURED_ARTICLES_LIST);
-	const featuredArticles = parseListOfFeaturedArticles(featuredListContent);
-	log.info({ count: featuredArticles.length }, "Found featured articles");
+	const lastFeatured = parseLastFeaturedDates(featuredListContent);
+	log.info({ count: lastFeatured.size }, "Found featured articles");
 
 	const availableArticles = getAvailableArticles(articlesPath);
 	log.info({ count: availableArticles.length }, "Found available articles");
 
-	const article = selectRandomUnfeaturedArticle(availableArticles, featuredArticles);
+	const article = selectNextFeaturedArticle(availableArticles, lastFeatured);
 	log.info({ article }, "Selected next featured article");
 
 	const articleContent = loadArticleContent(articlesPath, article);
